@@ -21,6 +21,37 @@ jobs:
           fi
           xcodebuild -version
 
+      - name: Prepare AppIcon asset catalog
+        run: |
+          ICON_SRC=""
+          if [ -f "Sources/AppIcon.png" ]; then
+            ICON_SRC="Sources/AppIcon.png"
+          elif [ -f "Sources/AppIcon.jpg" ]; then
+            ICON_SRC="Sources/AppIcon.jpg"
+          fi
+
+          if [ -n "$ICON_SRC" ]; then
+            mkdir -p Sources/Assets.xcassets/AppIcon.appiconset
+            cp "$ICON_SRC" Sources/Assets.xcassets/AppIcon.appiconset/icon_1024.png
+            sips -z 1024 1024 Sources/Assets.xcassets/AppIcon.appiconset/icon_1024.png --out Sources/Assets.xcassets/AppIcon.appiconset/icon_1024.png >/dev/null 2>&1 || true
+            cat <<'EOF' > Sources/Assets.xcassets/AppIcon.appiconset/Contents.json
+          {
+            "images" : [
+              {
+                "filename" : "icon_1024.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+          fi
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
