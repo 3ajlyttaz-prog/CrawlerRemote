@@ -30,228 +30,236 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            backgroundLayer
-
-            VStack(spacing: 10) {
-                // Верхняя панель статуса
-                HStack(spacing: 8) {
-                    Text("Crawler-C3 • BLE")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.45), in: Capsule())
-
-                    Text(ble.statusText)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(ble.isConnected ? Color.green : Color.red)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
-                        .background((ble.isConnected ? Color.green : Color.red).opacity(0.22), in: Capsule())
-
-                    Spacer()
-
-                    if ble.isConnected {
-                        MotionBlurNumberText(
-                            text: "RSSI: \(ble.rssi) дБм",
-                            trigger: ble.rssi,
-                            maxBlur: 3.0,
-                            maxKickX: 4.0
-                        )
-                        .font(.caption.monospacedDigit().weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.45), in: Capsule())
-                    }
-
-                    GlassEffectContainer {
-                        Button("СВЯЗЬ") {
-                            ble.reconnect()
-                        }
-                        .font(.caption.weight(.semibold))
-                        .buttonStyle(.glass)
-                    }
-                }
-
-                // Основной блок: газ слева, круиз + телеметрия + руль справа
-                HStack(alignment: .center, spacing: 14) {
-                    LiquidGlassSlider(
-                        value: $manualThrottle,
-                        restValue: cruiseEnabled ? cruiseThrottle : 0,
-                        isVertical: true
-                    )
-                    .frame(width: 76, height: 220)
-                    .onChange(of: manualThrottle) { _, _ in syncBLE() }
-
-                    VStack(spacing: 10) {
-                        // Верхняя строка: круиз и телеметрия
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text("Круиз-контроль")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.secondary)
-                                        Text(cruiseLabel)
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    MotionBlurNumberText(
-                                        text: signed(cruiseThrottle),
-                                        trigger: cruiseThrottle,
-                                        maxBlur: 5.5,
-                                        maxKickX: 7.0
-                                    )
-                                    .font(.title2.bold().monospacedDigit())
-                                    .foregroundStyle(.blue)
-                                }
-
-                                GlassEffectContainer(spacing: 8) {
-                                    HStack(spacing: 8) {
-                                        Button("-10") {
-                                            cruiseThrottle = max(-100, cruiseThrottle - 10)
-                                            cruiseEnabled = true
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glass)
-
-                                        Button("+10") {
-                                            cruiseThrottle = min(100, cruiseThrottle + 10)
-                                            cruiseEnabled = true
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glass)
-
-                                        Button("КРУИЗ") {
-                                            cruiseEnabled.toggle()
-                                            if cruiseEnabled && cruiseThrottle == 0 {
-                                                cruiseThrottle = 20
-                                            }
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glassProminent)
-                                        .tint(cruiseEnabled ? .blue : .gray.opacity(0.35))
-
-                                        Button("СКЛОН") {
-                                            slopeHoldEnabled.toggle()
-                                            if slopeHoldEnabled {
-                                                cruiseEnabled = false
-                                                manualThrottle = 0
-                                            }
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glassProminent)
-                                        .tint(slopeHoldEnabled ? .orange : .gray.opacity(0.35))
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                }
-                            }
-                            .padding(10)
-                            .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-                            VStack(spacing: 8) {
-                                telemetryCard(title: "Газ", value: effectiveThrottle)
-                                telemetryCard(title: "Руль", value: effectiveSteer)
-                            }
-                            .frame(width: 155)
-                        }
-
-                        // Триммер руля
-                        HStack {
-                            Spacer()
-                            HStack(spacing: 10) {
-                                MotionBlurNumberText(
-                                    text: "Триммер: \(signed(steerTrim))",
-                                    trigger: steerTrim,
-                                    maxBlur: 3.5,
-                                    maxKickX: 5.0
-                                )
-                                .font(.caption.monospacedDigit().weight(.medium))
-                                .foregroundStyle(.secondary)
-
-                                GlassEffectContainer(spacing: 6) {
-                                    HStack(spacing: 6) {
-                                        Button("◀") {
-                                            steerTrim = max(-30, steerTrim - 2)
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glass)
-
-                                        Button("0") {
-                                            steerTrim = 0
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glass)
-
-                                        Button("▶") {
-                                            steerTrim = min(30, steerTrim + 2)
-                                            syncBLE()
-                                        }
-                                        .buttonStyle(.glass)
-                                    }
-                                    .font(.caption.weight(.bold))
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.42), in: Capsule())
-                        }
-
-                        // Ползунок руля справа снизу
-                        HStack {
-                            Spacer()
-                            LiquidGlassSlider(
-                                value: $manualSteer,
-                                restValue: 0,
-                                isVertical: false
-                            )
-                            .frame(width: 240, height: 68)
-                            .onChange(of: manualSteer) { _, _ in syncBLE() }
-                        }
-                    }
-                }
-            }
-            .padding(14)
-            .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
-            )
-            .padding(8)
-        }
-        .preferredColorScheme(.dark)
-    }
-
-    @ViewBuilder
-    private var backgroundLayer: some View {
         GeometryReader { geo in
+            let safeW = max(320, geo.size.width - geo.safeAreaInsets.leading - geo.safeAreaInsets.trailing - 16)
+            let safeH = max(240, geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 12)
+            let panelW = min(safeW, 700)
+            let panelH = min(safeH, 336)
+            let sliderH = max(135, min(200, panelH - 72))
+            let steerW = max(165, min(230, panelW * 0.34))
+
             ZStack {
-                Color.black
+                backgroundLayer(size: geo.size)
 
-                if let uiImage = loadBundledWallpaper() {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                        .opacity(0.55)
+                // Плашка строго по центру экрана с учётом выреза и safe area на 13 mini
+                VStack(spacing: 8) {
+                    // Верхняя панель статуса
+                    HStack(spacing: 6) {
+                        Text("Crawler-C3 • BLE")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.45), in: Capsule())
+
+                        Text(ble.statusText)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(ble.isConnected ? Color.green : Color.red)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background((ble.isConnected ? Color.green : Color.red).opacity(0.22), in: Capsule())
+
+                        Spacer(minLength: 4)
+
+                        if ble.isConnected {
+                            MotionBlurNumberText(
+                                text: "RSSI: \(ble.rssi) дБм",
+                                trigger: ble.rssi,
+                                maxBlur: 3.0,
+                                maxKickX: 4.0
+                            )
+                            .font(.caption2.monospacedDigit().weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.45), in: Capsule())
+                        }
+
+                        GlassEffectContainer {
+                            Button("СВЯЗЬ") {
+                                ble.reconnect()
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .buttonStyle(.glass)
+                        }
+                    }
+
+                    // Основной блок: газ слева, круиз + телеметрия + руль справа
+                    HStack(alignment: .center, spacing: 10) {
+                        LiquidGlassSlider(
+                            value: $manualThrottle,
+                            restValue: cruiseEnabled ? cruiseThrottle : 0,
+                            isVertical: true
+                        )
+                        .frame(width: 64, height: sliderH)
+                        .onChange(of: manualThrottle) { _, _ in syncBLE() }
+
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text("Круиз-контроль")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.secondary)
+                                            Text(cruiseLabel)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 4)
+                                        MotionBlurNumberText(
+                                            text: signed(cruiseThrottle),
+                                            trigger: cruiseThrottle,
+                                            maxBlur: 5.5,
+                                            maxKickX: 7.0
+                                        )
+                                        .font(.title3.bold().monospacedDigit())
+                                        .foregroundStyle(.blue)
+                                    }
+
+                                    GlassEffectContainer(spacing: 6) {
+                                        HStack(spacing: 6) {
+                                            Button("-10") {
+                                                cruiseThrottle = max(-100, cruiseThrottle - 10)
+                                                cruiseEnabled = true
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glass)
+
+                                            Button("+10") {
+                                                cruiseThrottle = min(100, cruiseThrottle + 10)
+                                                cruiseEnabled = true
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glass)
+
+                                            Button("КРУИЗ") {
+                                                cruiseEnabled.toggle()
+                                                if cruiseEnabled && cruiseThrottle == 0 {
+                                                    cruiseThrottle = 20
+                                                }
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glassProminent)
+                                            .tint(cruiseEnabled ? .blue : .gray.opacity(0.35))
+
+                                            Button("СКЛОН") {
+                                                slopeHoldEnabled.toggle()
+                                                if slopeHoldEnabled {
+                                                    cruiseEnabled = false
+                                                    manualThrottle = 0
+                                                }
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glassProminent)
+                                            .tint(slopeHoldEnabled ? .orange : .gray.opacity(0.35))
+                                        }
+                                        .font(.caption2.weight(.semibold))
+                                    }
+                                }
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                                VStack(spacing: 6) {
+                                    telemetryCard(title: "Газ", value: effectiveThrottle)
+                                    telemetryCard(title: "Руль", value: effectiveSteer)
+                                }
+                                .frame(width: min(148, max(124, panelW * 0.22)))
+                            }
+
+                            // Триммер и ползунок руля в компактном ряду
+                            HStack(spacing: 10) {
+                                HStack(spacing: 6) {
+                                    MotionBlurNumberText(
+                                        text: "Трим: \(signed(steerTrim))",
+                                        trigger: steerTrim,
+                                        maxBlur: 3.5,
+                                        maxKickX: 5.0
+                                    )
+                                    .font(.caption2.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.secondary)
+
+                                    GlassEffectContainer(spacing: 4) {
+                                        HStack(spacing: 4) {
+                                            Button("◀") {
+                                                steerTrim = max(-30, steerTrim - 2)
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glass)
+
+                                            Button("0") {
+                                                steerTrim = 0
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glass)
+
+                                            Button("▶") {
+                                                steerTrim = min(30, steerTrim + 2)
+                                                syncBLE()
+                                            }
+                                            .buttonStyle(.glass)
+                                        }
+                                        .font(.caption2.weight(.bold))
+                                    }
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(Color.black.opacity(0.42), in: Capsule())
+
+                                Spacer(minLength: 4)
+
+                                LiquidGlassSlider(
+                                    value: $manualSteer,
+                                    restValue: 0,
+                                    isVertical: false
+                                )
+                                .frame(width: steerW, height: 54)
+                                .onChange(of: manualSteer) { _, _ in syncBLE() }
+                            }
+                        }
+                    }
                 }
-
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.55),
-                        Color.black.opacity(0.32),
-                        Color.black.opacity(0.62)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
+                .padding(12)
+                .frame(width: panelW, height: panelH)
+                .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private func backgroundLayer(size: CGSize) -> some View {
+        ZStack {
+            Color.black
+
+            if let uiImage = loadBundledWallpaper() {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .opacity(0.55)
+            }
+
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.55),
+                    Color.black.opacity(0.32),
+                    Color.black.opacity(0.62)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .frame(width: size.width, height: size.height)
     }
 
     private func loadBundledWallpaper() -> UIImage? {
@@ -264,9 +272,9 @@ struct ContentView: View {
 
     private var cruiseLabel: String {
         if cruiseEnabled {
-            return slopeHoldEnabled ? "Круиз + удержание" : "Круиз активен"
+            return slopeHoldEnabled ? "Круиз + склон" : "Круиз активен"
         }
-        return slopeHoldEnabled ? "Удержание на склоне" : "Выключен"
+        return slopeHoldEnabled ? "Удержание склона" : "Выключен"
     }
 
     private func signed(_ v: Int) -> String {
@@ -275,11 +283,11 @@ struct ContentView: View {
 
     private func telemetryCard(title: String, value: Int) -> some View {
         let pulse = calcPulse(value)
-        return HStack {
+        return HStack(spacing: 4) {
             Text(title)
-                .font(.caption)
+                .font(.caption2)
                 .foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: 2)
             VStack(alignment: .trailing, spacing: 0) {
                 MotionBlurNumberText(
                     text: signed(value),
@@ -287,7 +295,7 @@ struct ContentView: View {
                     maxBlur: 5.5,
                     maxKickX: 7.0
                 )
-                .font(.headline.bold().monospacedDigit())
+                .font(.subheadline.bold().monospacedDigit())
 
                 MotionBlurNumberText(
                     text: "\(pulse) мкс",
@@ -299,9 +307,9 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -356,18 +364,18 @@ struct LiquidGlassSlider: View {
     @State private var visualNorm: CGFloat = 0
     @State private var lastSign: Int = 0
 
-    private let trackThick: CGFloat = 15
-    private let idleW: CGFloat = 24
-    private let idleL: CGFloat = 36
-    private let activeW: CGFloat = 42
-    private let activeL: CGFloat = 58
+    private let trackThick: CGFloat = 14
+    private let idleW: CGFloat = 22
+    private let idleL: CGFloat = 34
+    private let activeW: CGFloat = 40
+    private let activeL: CGFloat = 54
 
     private let hapticLight = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
         GeometryReader { geo in
             let length = isVertical ? geo.size.height : geo.size.width
-            let maxTravel = max(16, (length - activeL) / 2 - 6)
+            let maxTravel = max(14, (length - activeL) / 2 - 5)
             let trackLen = maxTravel * 2 + idleL - 4
             let offsetPx = (isVertical ? -visualNorm : visualNorm) * maxTravel
 
