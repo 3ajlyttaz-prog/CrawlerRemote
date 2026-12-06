@@ -31,7 +31,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            backgroundLayer
 
             VStack(spacing: 10) {
                 // Верхняя панель статуса
@@ -40,14 +40,14 @@ struct ContentView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background(Color(white: 0.16), in: Capsule())
+                        .background(Color.black.opacity(0.45), in: Capsule())
 
                     Text(ble.statusText)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(ble.isConnected ? Color.green : Color.red)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background((ble.isConnected ? Color.green : Color.red).opacity(0.16), in: Capsule())
+                        .background((ble.isConnected ? Color.green : Color.red).opacity(0.22), in: Capsule())
 
                     Spacer()
 
@@ -62,7 +62,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(white: 0.16), in: Capsule())
+                        .background(Color.black.opacity(0.45), in: Capsule())
                     }
 
                     GlassEffectContainer {
@@ -149,7 +149,7 @@ struct ContentView: View {
                                 }
                             }
                             .padding(10)
-                            .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
                             VStack(spacing: 8) {
                                 telemetryCard(title: "Газ", value: effectiveThrottle)
@@ -196,7 +196,7 @@ struct ContentView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color(white: 0.14), in: Capsule())
+                            .background(Color.black.opacity(0.42), in: Capsule())
                         }
 
                         // Ползунок руля справа снизу
@@ -214,14 +214,52 @@ struct ContentView: View {
                 }
             }
             .padding(14)
-            .background(Color(white: 0.10), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
             )
             .padding(8)
         }
         .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var backgroundLayer: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+
+                if let uiImage = loadBundledWallpaper() {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .opacity(0.55)
+                }
+
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.55),
+                        Color.black.opacity(0.32),
+                        Color.black.opacity(0.62)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func loadBundledWallpaper() -> UIImage? {
+        if let url = Bundle.main.url(forResource: "Wallpaper", withExtension: "jpg"),
+           let img = UIImage(contentsOfFile: url.path) {
+            return img
+        }
+        return UIImage(named: "Wallpaper")
     }
 
     private var cruiseLabel: String {
@@ -263,7 +301,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -286,7 +324,6 @@ struct MotionBlurNumberText: View {
             .blur(radius: blurRadius, opaque: false)
             .onChange(of: trigger) { oldValue, newValue in
                 let delta = CGFloat(abs(newValue - oldValue))
-                // Нормируем скорость скачка (быстрый свайп по ползунку -> сильный смаз)
                 let intensity = min(1.0, delta / 35.0)
                 let dir: CGFloat = newValue >= oldValue ? 1.0 : -1.0
 
@@ -316,7 +353,7 @@ struct LiquidGlassSlider: View {
     let isVertical: Bool
 
     @State private var isDragging = false
-    @State private var visualNorm: CGFloat = 0 // -1.0 ... 1.0
+    @State private var visualNorm: CGFloat = 0
     @State private var lastSign: Int = 0
 
     private let trackThick: CGFloat = 15
@@ -340,23 +377,21 @@ struct LiquidGlassSlider: View {
             let thumbHeight = isVertical ? curL : curW
 
             ZStack {
-                // Чистая серая линия iOS с центральной риской нуля
                 Capsule()
-                    .fill(Color(white: 0.28))
+                    .fill(Color.white.opacity(0.24))
                     .frame(
                         width: isVertical ? trackThick : trackLen,
                         height: isVertical ? trackLen : trackThick
                     )
                     .overlay(
                         Capsule()
-                            .fill(Color.white.opacity(0.32))
+                            .fill(Color.white.opacity(0.36))
                             .frame(
                                 width: isVertical ? 8 : 2,
                                 height: isVertical ? 2 : 8
                             )
                     )
 
-                // Бегунок: белая капсула в покое -> настоящее прозрачное Liquid Glass при касании
                 Capsule()
                     .fill(isDragging ? Color.clear : Color.white)
                     .frame(width: thumbWidth, height: thumbHeight)
