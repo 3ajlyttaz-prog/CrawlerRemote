@@ -52,12 +52,17 @@ struct ContentView: View {
                     Spacer()
 
                     if ble.isConnected {
-                        Text("RSSI: \(ble.rssi) дБм")
-                            .font(.caption.monospacedDigit().weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color(white: 0.16), in: Capsule())
+                        MotionBlurNumberText(
+                            text: "RSSI: \(ble.rssi) дБм",
+                            trigger: ble.rssi,
+                            maxBlur: 3.0,
+                            maxKickX: 4.0
+                        )
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(white: 0.16), in: Capsule())
                     }
 
                     GlassEffectContainer {
@@ -93,10 +98,14 @@ struct ContentView: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(signed(cruiseThrottle))
-                                        .font(.title2.bold().monospacedDigit())
-                                        .foregroundStyle(.blue)
-                                        .contentTransition(.numericText())
+                                    MotionBlurNumberText(
+                                        text: signed(cruiseThrottle),
+                                        trigger: cruiseThrottle,
+                                        maxBlur: 5.5,
+                                        maxKickX: 7.0
+                                    )
+                                    .font(.title2.bold().monospacedDigit())
+                                    .foregroundStyle(.blue)
                                 }
 
                                 GlassEffectContainer(spacing: 8) {
@@ -153,9 +162,14 @@ struct ContentView: View {
                         HStack {
                             Spacer()
                             HStack(spacing: 10) {
-                                Text("Триммер: \(signed(steerTrim))")
-                                    .font(.caption.monospacedDigit().weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                MotionBlurNumberText(
+                                    text: "Триммер: \(signed(steerTrim))",
+                                    trigger: steerTrim,
+                                    maxBlur: 3.5,
+                                    maxKickX: 5.0
+                                )
+                                .font(.caption.monospacedDigit().weight(.medium))
+                                .foregroundStyle(.secondary)
 
                                 GlassEffectContainer(spacing: 6) {
                                     HStack(spacing: 6) {
@@ -222,23 +236,76 @@ struct ContentView: View {
     }
 
     private func telemetryCard(title: String, value: Int) -> some View {
-        HStack {
+        let pulse = calcPulse(value)
+        return HStack {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
             VStack(alignment: .trailing, spacing: 0) {
-                Text(signed(value))
-                    .font(.headline.bold().monospacedDigit())
-                    .contentTransition(.numericText())
-                Text("\(calcPulse(value)) мкс")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                MotionBlurNumberText(
+                    text: signed(value),
+                    trigger: value,
+                    maxBlur: 5.5,
+                    maxKickX: 7.0
+                )
+                .font(.headline.bold().monospacedDigit())
+
+                MotionBlurNumberText(
+                    text: "\(pulse) мкс",
+                    trigger: pulse,
+                    maxBlur: 6.5,
+                    maxKickX: 8.5
+                )
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// Числовой текст с эффектом motion blur при быстром изменении значения
+struct MotionBlurNumberText: View {
+    let text: String
+    let trigger: Int
+    var maxBlur: CGFloat = 6.0
+    var maxKickX: CGFloat = 8.0
+
+    @State private var blurRadius: CGFloat = 0
+    @State private var kickOffsetX: CGFloat = 0
+    @State private var settleTask: Task<Void, Never>?
+
+    var body: some View {
+        Text(text)
+            .contentTransition(.numericText())
+            .scaleEffect(x: 1.0 + blurRadius * 0.04, y: max(0.88, 1.0 - blurRadius * 0.015))
+            .offset(x: kickOffsetX)
+            .blur(radius: blurRadius, opaque: false)
+            .onChange(of: trigger) { oldValue, newValue in
+                let delta = CGFloat(abs(newValue - oldValue))
+                // Нормируем скорость скачка (быстрый свайп по ползунку -> сильный смаз)
+                let intensity = min(1.0, delta / 35.0)
+                let dir: CGFloat = newValue >= oldValue ? 1.0 : -1.0
+
+                settleTask?.cancel()
+
+                withAnimation(.interactiveSpring(response: 0.09, dampingFraction: 0.85)) {
+                    blurRadius = max(0.8, intensity * maxBlur)
+                    kickOffsetX = dir * max(1.5, intensity * maxKickX)
+                }
+
+                settleTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(75))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        blurRadius = 0
+                        kickOffsetX = 0
+                    }
+                }
+            }
     }
 }
 
