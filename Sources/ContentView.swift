@@ -3,6 +3,7 @@ import UIKit
 
 struct ContentView: View {
     @StateObject private var ble = BLEManager()
+    @StateObject private var gamepad = GamepadManager()
 
     @State private var manualThrottle: Int = 0
     @State private var manualSteer: Int = 0
@@ -41,7 +42,6 @@ struct ContentView: View {
             ZStack {
                 backgroundLayer(size: geo.size)
 
-                // Плашка строго по центру экрана с учётом выреза и safe area на 13 mini
                 VStack(spacing: 8) {
                     // Верхняя панель статуса
                     HStack(spacing: 6) {
@@ -57,6 +57,15 @@ struct ContentView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background((ble.isConnected ? Color.green : Color.red).opacity(0.22), in: Capsule())
+
+                        if gamepad.isConnected {
+                            Label("PAD", systemImage: "gamecontroller.fill")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.cyan)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Color.cyan.opacity(0.20), in: Capsule())
+                        }
 
                         Spacer(minLength: 4)
 
@@ -120,36 +129,23 @@ struct ContentView: View {
                                     GlassEffectContainer(spacing: 6) {
                                         HStack(spacing: 6) {
                                             Button("-10") {
-                                                cruiseThrottle = max(-100, cruiseThrottle - 10)
-                                                cruiseEnabled = true
-                                                syncBLE()
+                                                adjustCruise(-10)
                                             }
                                             .buttonStyle(.glass)
 
                                             Button("+10") {
-                                                cruiseThrottle = min(100, cruiseThrottle + 10)
-                                                cruiseEnabled = true
-                                                syncBLE()
+                                                adjustCruise(10)
                                             }
                                             .buttonStyle(.glass)
 
                                             Button("КРУИЗ") {
-                                                cruiseEnabled.toggle()
-                                                if cruiseEnabled && cruiseThrottle == 0 {
-                                                    cruiseThrottle = 20
-                                                }
-                                                syncBLE()
+                                                toggleCruise()
                                             }
                                             .buttonStyle(.glassProminent)
                                             .tint(cruiseEnabled ? .blue : .gray.opacity(0.35))
 
                                             Button("СКЛОН") {
-                                                slopeHoldEnabled.toggle()
-                                                if slopeHoldEnabled {
-                                                    cruiseEnabled = false
-                                                    manualThrottle = 0
-                                                }
-                                                syncBLE()
+                                                toggleSlope()
                                             }
                                             .buttonStyle(.glassProminent)
                                             .tint(slopeHoldEnabled ? .orange : .gray.opacity(0.35))
@@ -233,6 +229,50 @@ struct ContentView: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .onAppear {
+            gamepad.onToggleCruise = { toggleCruise() }
+            gamepad.onToggleSlope = { toggleSlope() }
+            gamepad.onAdjustCruise = { delta in adjustCruise(delta) }
+            gamepad.onAdjustTrim = { delta in
+                steerTrim = max(-30, min(30, steerTrim + delta))
+                syncBLE()
+            }
+            gamepad.onResetTrim = {
+                steerTrim = 0
+                syncBLE()
+            }
+        }
+        .onChange(of: gamepad.throttle) { _, newVal in
+            manualThrottle = newVal
+            syncBLE()
+        }
+        .onChange(of: gamepad.steer) { _, newVal in
+            manualSteer = newVal
+            syncBLE()
+        }
+    }
+
+    private func adjustCruise(_ delta: Int) {
+        cruiseThrottle = max(-100, min(100, cruiseThrottle + delta))
+        cruiseEnabled = true
+        syncBLE()
+    }
+
+    private func toggleCruise() {
+        cruiseEnabled.toggle()
+        if cruiseEnabled && cruiseThrottle == 0 {
+            cruiseThrottle = 20
+        }
+        syncBLE()
+    }
+
+    private func toggleSlope() {
+        slopeHoldEnabled.toggle()
+        if slopeHoldEnabled {
+            cruiseEnabled = false
+            manualThrottle = 0
+        }
+        syncBLE()
     }
 
     @ViewBuilder
@@ -360,7 +400,7 @@ struct LiquidGlassSlider: View {
     var restValue: Int = 0
     let isVertical: Bool
 
-    @State private var isDragging = false
+    @State private var isTouchDragging = false
     @State private var visualNorm: CGFloat = 0
     @State private var lastSign: Int = 0
 
@@ -372,6 +412,10 @@ struct LiquidGlassSlider: View {
 
     private let hapticLight = UIImpactFeedbackGenerator(style: .light)
 
+    private var isEngaged: Bool {
+        isTouchDragging || value != 0
+    }
+
     var body: some View {
         GeometryReader { geo in
             let length = isVertical ? geo.size.height : geo.size.width
@@ -379,8 +423,8 @@ struct LiquidGlassSlider: View {
             let trackLen = maxTravel * 2 + idleL - 4
             let offsetPx = (isVertical ? -visualNorm : visualNorm) * maxTravel
 
-            let curW = isDragging ? activeW : idleW
-            let curL = isDragging ? activeL : idleL
+            let curW = isEngaged ? activeW : idleW
+            let curL = isEngaged ? activeL : idleL
             let thumbWidth  = isVertical ? curW : curL
             let thumbHeight = isVertical ? curL : curW
 
@@ -401,13 +445,13 @@ struct LiquidGlassSlider: View {
                     )
 
                 Capsule()
-                    .fill(isDragging ? Color.clear : Color.white)
+                    .fill(isEngaged ? Color.clear : Color.white)
                     .frame(width: thumbWidth, height: thumbHeight)
-                    .glassEffect(isDragging ? .clear.interactive() : .identity, in: .capsule)
+                    .glassEffect(isEngaged ? .clear.interactive() : .identity, in: .capsule)
                     .shadow(
-                        color: .black.opacity(isDragging ? 0.48 : 0.32),
-                        radius: isDragging ? 10 : 4,
-                        y: isDragging ? 5 : 2
+                        color: .black.opacity(isEngaged ? 0.48 : 0.32),
+                        radius: isEngaged ? 10 : 4,
+                        y: isEngaged ? 5 : 2
                     )
                     .offset(
                         x: isVertical ? 0 : offsetPx,
@@ -419,10 +463,10 @@ struct LiquidGlassSlider: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
-                        if !isDragging {
+                        if !isTouchDragging {
                             hapticLight.impactOccurred(intensity: 0.8)
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.68)) {
-                                isDragging = true
+                                isTouchDragging = true
                             }
                         }
                         let center = length / 2
@@ -445,13 +489,19 @@ struct LiquidGlassSlider: View {
                         value = 0
                         lastSign = 0
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
-                            isDragging = false
+                            isTouchDragging = false
                             visualNorm = CGFloat(restValue) / 100.0
                         }
                     }
             )
+            .onChange(of: value) { _, newVal in
+                guard !isTouchDragging else { return }
+                withAnimation(.interactiveSpring(response: 0.14, dampingFraction: 0.78)) {
+                    visualNorm = newVal == 0 ? CGFloat(restValue) / 100.0 : CGFloat(newVal) / 100.0
+                }
+            }
             .onChange(of: restValue) { _, newRest in
-                if !isDragging {
+                if !isEngaged {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
                         visualNorm = CGFloat(newRest) / 100.0
                     }
